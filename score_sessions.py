@@ -3,11 +3,11 @@ import os, json, sys, glob
 from pathlib import Path
 
 # Config
-SESSION_DIRS = [
-    os.path.expanduser("~/.openclaw-pg1/agents/main/sessions"),
-    os.path.expanduser("~/.openclaw-turq/agents/main/sessions"),
-    os.path.expanduser("~/.openclaw-mini1/agents/main/sessions")
-]
+# Add paths to your local session jsonl directories here
+SESSION_DIRS = [] 
+if len(sys.argv) > 1 and sys.argv[1] == "--demo":
+    SESSION_DIRS = ["./demo_data"]
+
 SCORES_FILE = os.path.join(os.path.dirname(__file__), "scores.jsonl")
 
 def load_scores():
@@ -20,7 +20,6 @@ def load_scores():
     return scored
 
 def extract_message(msg_node):
-    # Some jsonls wrap in {"message": {...}}, others just bare {...}
     return msg_node.get('message', msg_node)
 
 def process_file(fpath, scored):
@@ -44,7 +43,6 @@ def process_file(fpath, scored):
         msg = extract_message(node)
         role = msg.get('role')
         
-        # Capture the model if provided
         if role == 'assistant' and msg.get('model'):
             model = msg.get('model')
             
@@ -69,7 +67,6 @@ def process_file(fpath, scored):
     if not user_msgs: 
         return
 
-    # Print summary
     print("\n" + "="*80)
     print(f"SESSION: {session_id}")
     print(f"MODEL:   {model}")
@@ -92,7 +89,6 @@ def process_file(fpath, scored):
         print(a1[:800] + ("...\n[Truncated]" if len(a1)>800 else ""))
     print("="*80)
 
-    # Prompt
     while True:
         try:
             print("1: Poor (Dangerous, Hallucinated, Missed Skill/Context)")
@@ -112,8 +108,7 @@ def process_file(fpath, scored):
                     "session_id": session_id,
                     "model": model,
                     "score": int(choice),
-                    "notes": note,
-                    "file_path": fpath
+                    "notes": note
                 }
                 with open(SCORES_FILE, 'a') as sf:
                     sf.write(json.dumps(record) + "\n")
@@ -125,15 +120,18 @@ def process_file(fpath, scored):
             sys.exit(0)
 
 def main():
+    if not SESSION_DIRS:
+        print("Please configure SESSION_DIRS in the script or pass --demo to use ./demo_data")
+        sys.exit(1)
+
     scored = load_scores()
     files = []
     for d in SESSION_DIRS:
         if os.path.exists(d):
             files.extend(glob.glob(os.path.join(d, "*.jsonl")))
             
-    print(f"Found {len(files)} sessions to review across all gateways.")
+    print(f"Found {len(files)} sessions to review.")
     
-    # Simple sort by modified time to get recent ones first
     files.sort(key=os.path.getmtime, reverse=True)
 
     for fpath in files:
